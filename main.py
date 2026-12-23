@@ -14,16 +14,37 @@ INSTRUKSI = (
     "Jangan mengarang harga, bahan, atau klaim produk."
 )
 
+KARYAWAN = {
+    "/ide": "Kamu pencari ide konten. Beri 5 ide singkat, masing-masing dengan kalimat pembuka (hook).",
+    "/naskah": "Kamu penulis naskah video pendek. Susun per adegan: waktu, visual, dan narasi.",
+    "/caption": "Kamu pembuat caption. Beri 3 pilihan caption pendek beserta hashtag.",
+    "/flow": "Kamu pembuat prompt video Google Flow. Format 9:16, 8 detik per adegan, "
+             "satu prompt lengkap per adegan, produk dan model harus konsisten.",
+}
+
 RIWAYAT = {}  # ingatan per chat, hilang kalau agent restart
+TUGAS = {}  # karyawan yang sedang dipakai di tiap chat
 
 
 def tanya_gemini(pesan, sesi):
     if not API_KEY:
         return "GEMINI_API_KEY belum dipasang di Choreo."
 
+    kata = pesan.split(maxsplit=1)
+    perintah = kata[0].lower() if kata else ""
+    if perintah in KARYAWAN:
+        if len(kata) == 1:
+            return "Tulis juga tugasnya, contoh: " + perintah + " promo kaos polo"
+        pesan = kata[1]
+        if sesi:
+            TUGAS[sesi] = perintah
+    else:
+        perintah = TUGAS.get(sesi, "")
+    instruksi = INSTRUKSI + " " + KARYAWAN.get(perintah, "")
+
     isi = RIWAYAT.get(sesi, []) + [{"role": "user", "parts": [{"text": pesan}]}]
     body = json.dumps({
-        "systemInstruction": {"parts": [{"text": INSTRUKSI}]},
+        "systemInstruction": {"parts": [{"text": instruksi}]},
         "contents": isi,
     }).encode()
 
