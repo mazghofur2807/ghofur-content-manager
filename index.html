@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kantor Ghofur</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#14504a">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e7efe9;--tile:#d8e4dc;--ink:#14302c;--card:#fff;--brand:#14504a;--wood:#c98d52}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f201d;--tile:#142a26;--ink:#e6f1ec;--card:#1b3430;--brand:#2f8a7e}}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.55 Figtree,sans-serif;color:var(--ink);background:var(--bg) repeating-conic-gradient(var(--tile) 0 25%,transparent 0 50%) 0 0/48px 48px;min-height:100vh;padding:16px;max-width:640px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
+h1,h2{font-family:'Baloo 2',sans-serif;line-height:1.2}
+button{font:600 15px Figtree,sans-serif;border:0;border-radius:10px;padding:11px 16px;background:var(--brand);color:#fff}
+button:disabled{opacity:.5}
+#meja{display:grid;grid-template-columns:1fr 1fr;gap:36px 16px}
+.meja{background:none;color:var(--ink);padding:0}
+.orang{display:block;width:44px;height:44px;border-radius:50%;margin:0 auto -6px;background:var(--c);border:4px solid var(--card)}
+.papan{display:block;background:var(--wood);color:#23160a;border-radius:8px;border-bottom:10px solid #8a5a2e;padding:14px 8px}
+.papan b{display:block;font:700 18px 'Baloo 2',sans-serif}
+dialog{width:100%;max-width:640px;max-height:100%;height:100%;border:0;padding:16px;background:var(--bg);color:var(--ink)}
+input,textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--brand);border-radius:10px;background:var(--card);color:var(--ink);margin:6px 0 12px}
+.baris{display:flex;gap:8px;flex-wrap:wrap}
+#hasil div{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border-radius:12px;padding:12px;margin:12px 0}
+#hasil .saya{background:var(--brand);color:#fff;margin-left:40px}
+#hasil button{display:block;margin-top:10px}
+</style></head><body>
+<header><h1>Kantor Ghofur</h1><button id="atur">Pengaturan</button></header>
+<main id="meja"></main>
+
+<dialog id="kerja">
+  <div class="baris" style="justify-content:space-between"><h2 id="nama"></h2><button id="tutup">Kembali</button></div>
+  <div id="hasil"></div>
+  <textarea id="tugas" rows="3"></textarea>
+  <div class="baris"><button id="kirim">Kirim tugas</button><button id="baru">Tugas baru</button></div>
+</dialog>
+
+<dialog id="setel">
+  <h2>Pengaturan</h2>
+  <p>Alamat agent (URL di halaman Deploy)</p><input id="url" type="url" placeholder="https://...">
+  <p>API key agent</p><input id="key" type="password">
+  <div class="baris"><button id="simpan">Simpan</button><button id="batal">Batal</button></div>
+</dialog>
+
+<script>
+const TIM={
+ ide:['Pencari Ide','#e0a100','Produk apa yang mau dicarikan ide?'],
+ naskah:['Penulis Naskah','#3b7dd8','Naskah untuk video apa, berapa detik?'],
+ caption:['Pembuat Caption','#d0508a','Caption untuk produk apa?'],
+ flow:['Sutradara Flow','#6a4fc4','Contoh: promo kaos polo 16 detik']};
+const $=i=>document.getElementById(i);
+const baca=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const tulis=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const acak=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let aktif, sibuk={};
+const data=id=>baca('k_'+id,{sesi:acak(),isi:[]});
+
+for(const [id,[nama,warna]] of Object.entries(TIM)){
+  const b=document.createElement('button');b.className='meja';
+  b.innerHTML=`<span class="orang" style="--c:${warna}"></span><span class="papan"><b>${nama}</b><span id="s_${id}">Siap</span></span>`;
+  b.onclick=()=>{aktif=id;$('nama').textContent=nama;$('tugas').placeholder=TIM[id][2];$('tugas').value='';gambar();$('kerja').showModal()};
+  $('meja').append(b);
+}
+function gambar(){
+  $('hasil').textContent='';
+  for(const [siapa,teks] of data(aktif).isi){
+    const d=document.createElement('div');d.textContent=teks;
+    if(siapa=='saya')d.className='saya';
+    if(siapa=='agent'){
+      const s=document.createElement('button');s.textContent='Salin';
+      s.onclick=()=>navigator.clipboard.writeText(teks).then(()=>s.textContent='Tersalin');d.append(s);
+    }
+    $('hasil').append(d);
+  }
+  $('kirim').disabled=!!sibuk[aktif];
+  $('kirim').textContent=sibuk[aktif]?'Sedang dikerjakan…':'Kirim tugas';
+}
+function catat(id,sesi,siapa,teks){
+  const d=data(id);if(d.sesi!==sesi&&d.isi.length)return;
+  d.sesi=sesi;d.isi.push([siapa,teks]);d.isi=d.isi.slice(-20);tulis('k_'+id,d);
+}
+$('kirim').onclick=async()=>{
+  const id=aktif,teks=$('tugas').value.trim(),url=baca('url',''),key=baca('key','');
+  if(!teks)return;
+  if(!url||!key){$('atur').click();return}
+  const {sesi}=data(id);
+  catat(id,sesi,'saya',teks);$('tugas').value='';sibuk[id]=true;$('s_'+id).textContent='Bekerja…';gambar();
+  try{
+    const r=await fetch(url.replace(/\/+$/,'').replace(/\/chat$/,'')+'/chat',{method:'POST',
+      headers:{'Content-Type':'application/json','X-API-Key':key},
+      body:JSON.stringify({message:'/'+id+' '+teks,session_id:sesi,context:{}})});
+    if(!r.ok)throw r.status;
+    catat(id,sesi,'agent',(await r.json()).response.replace(/\*\*|^#+ /gm,''));
+  }catch(e){
+    catat(id,sesi,'gagal',typeof e=='number'
+      ?`Gagal (kode ${e}). ${e==401||e==403?'Cek API key di Pengaturan.':'Cek status agent di Choreo, lalu kirim lagi.'}`
+      :'Tidak tersambung. Cek internet, alamat agent, dan pengaturan CORS.');
+  }
+  sibuk[id]=false;$('s_'+id).textContent='Siap';if(aktif==id)gambar();
+};
+$('baru').onclick=()=>{tulis('k_'+aktif,{sesi:acak(),isi:[]});gambar()};
+$('tutup').onclick=()=>$('kerja').close();
+$('atur').onclick=()=>{$('url').value=baca('url','');$('key').value=baca('key','');$('setel').showModal()};
+$('simpan').onclick=()=>{tulis('url',$('url').value.trim());tulis('key',$('key').value.trim());$('setel').close()};
+$('batal').onclick=()=>$('setel').close();
+</script></body></html>
