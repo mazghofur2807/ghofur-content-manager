@@ -104,4 +104,41 @@ $('tutup').onclick=()=>$('kerja').close();
 $('atur').onclick=()=>{$('url').value=baca('url','');$('key').value=baca('key','');$('setel').showModal()};
 $('simpan').onclick=()=>{tulis('url',$('url').value.trim());tulis('key',$('key').value.trim());$('setel').close()};
 $('batal').onclick=()=>$('setel').close();
-</script></body></html>
+// Manajer: satu perintah, semua karyawan bekerja
+TIM.auto=['Manajer','#2f9e62','Contoh: promo kaos polo 16 detik'];
+const meja=document.createElement('button');meja.className='meja';meja.style.gridColumn='1/-1';
+meja.innerHTML=`<span class="orang" style="--c:#2f9e62"></span><span class="papan"><b>Manajer</b><span id="s_auto">Kerjakan semua</span></span>`;
+meja.onclick=()=>{aktif='auto';$('nama').textContent='Manajer';$('tugas').placeholder=TIM.auto[2];$('tugas').value='';gambar();$('kerja').showModal()};
+$('meja').prepend(meja);
+
+async function semua(){
+  const tema=$('tugas').value.trim(),url=baca('url',''),key=baca('key','');
+  if(!tema||sibuk.auto)return;
+  if(!url||!key){$('atur').click();return}
+  const {sesi}=data('auto');
+  const lapor=(siapa,teks)=>{catat('auto',sesi,siapa,teks);if(aktif=='auto')gambar()};
+  const minta=async(peran,pesan)=>{
+    $('s_auto').textContent=TIM[peran][0]+' bekerja…';
+    const r=await fetch(url.replace(/\/+$/,'').replace(/\/chat$/,'')+'/chat',{method:'POST',
+      headers:{'Content-Type':'application/json','X-API-Key':key},
+      body:JSON.stringify({message:'/'+peran+' '+pesan,session_id:acak(),context:{}})});
+    if(!r.ok)throw r.status;
+    const hasil=(await r.json()).response.replace(/\*\*|^#+ /gm,'');
+    if(hasil.startsWith('Maaf, AI sedang gagal'))throw hasil;
+    lapor('agent',TIM[peran][0]+'\n\n'+hasil);
+    return hasil;
+  };
+  sibuk.auto=true;$('tugas').value='';lapor('saya',tema);
+  try{
+    const ide=await minta('ide',tema+'. Di akhir, pilih satu ide terbaik.');
+    const naskah=await minta('naskah',`Tugas: ${tema}. Durasi 16 detik kalau tidak disebut. Pakai ide terbaik dari sini:\n${ide}`);
+    await minta('flow',`Tugas: ${tema}. Buat prompt sesuai naskah ini:\n${naskah}`);
+    await minta('caption',`Tugas: ${tema}. Sesuaikan dengan naskah ini:\n${naskah}`);
+    lapor('gagal','Semua selesai. Salin hasil tiap karyawan di atas.');
+  }catch(e){
+    lapor('gagal',`Berhenti (${typeof e=='number'?'kode '+e:e}). Kirim lagi setelah 1 menit.`);
+  }
+  sibuk.auto=false;$('s_auto').textContent='Kerjakan semua';if(aktif=='auto')gambar();
+}
+const kirimBiasa=$('kirim').onclick;
+$('kirim').onclick=()=>aktif=='auto'?semua():kirimBiasa();</script></body></html>
