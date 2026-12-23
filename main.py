@@ -1,34 +1,71 @@
-
-import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]  # kedua = cadangan
+
+INSTRUKSI = (
+    "Kamu adalah GHOFUR CONTENT MANAGER, asisten konten media sosial. "
+    "Jawab dalam bahasa Indonesia yang santai dan jelas. "
+    "Bantu membuat ide konten, naskah video pendek, caption, dan hashtag. "
+    "Jangan mengarang harga, bahan, atau klaim produk."
+)
+
+
+def tanya_gemini(pesan):
+    if not API_KEY:
+        return "GEMINI_API_KEY belum dipasang di Choreo."
+
+    body = json.dumps({
+        "systemInstruction": {"parts": [{"text": INSTRUKSI}]},
+        "contents": [{"role": "user", "parts": [{"text": pesan}]}],
+    }).encode()
+
+    error = ""
+    for model in MODELS:
+        req = urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            + model + ":generateContent",
+            data=body,
+            headers={"Content-Type": "application/json", "x-goog-api-key": API_KEY},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as res:
+                hasil = json.load(res)
+            parts = hasil["candidates"][0]["content"]["parts"]
+            return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        except urllib.error.HTTPError as e:
+            error = f"{model}: HTTP {e.code}"
+        except Exception as e:
+            error = f"{model}: {type(e).__name__}"
+        print(error, flush=True)
+
+    return "Maaf, AI sedang gagal menjawab (" + error + ")."
+
 
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
+    def kirim(self, kode, data):
+        self.send_response(kode)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(json.dumps({
-            "status": "online",
-            "agent": "GHOFUR CONTENT MANAGER",
-            "message": "AI Agent berhasil berjalan!"
-        }).encode())
+        self.wfile.write(json.dumps(data).encode())
+
+    def do_GET(self):
+        self.kirim(200, {"status": "online"})
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        data = self.rfile.read(length)
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            pesan = str(json.loads(self.rfile.read(length))["message"])
+        except Exception:
+            self.kirim(400, {"response": "Format pesan salah."})
+            return
+        self.kirim(200, {"response": tanya_gemini(pesan)})
 
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-
-        self.wfile.write(json.dumps({
-            "response": "Pesan berhasil diterima.",
-            "received": data.decode()
-        }).encode())
 
 if __name__ == "__main__":
-    port = 8000
-    server = HTTPServer(("0.0.0.0", port), Handler)
-    print(f"GHOFUR CONTENT MANAGER running on port {port}")
-    server.serve_forever()
+    print("GHOFUR CONTENT MANAGER running on port 8000", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
