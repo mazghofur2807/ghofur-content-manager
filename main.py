@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
         }).encode())
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8000))
+    port = 8000
     server = HTTPServer(("0.0.0.0", port), Handler)
     print(f"GHOFUR CONTENT MANAGER running on port {port}")
     server.serve_forever()
