@@ -14,14 +14,17 @@ INSTRUKSI = (
     "Jangan mengarang harga, bahan, atau klaim produk."
 )
 
+RIWAYAT = {}  # ingatan per chat, hilang kalau agent restart
 
-def tanya_gemini(pesan):
+
+def tanya_gemini(pesan, sesi):
     if not API_KEY:
         return "GEMINI_API_KEY belum dipasang di Choreo."
 
+    isi = RIWAYAT.get(sesi, []) + [{"role": "user", "parts": [{"text": pesan}]}]
     body = json.dumps({
         "systemInstruction": {"parts": [{"text": INSTRUKSI}]},
-        "contents": [{"role": "user", "parts": [{"text": pesan}]}],
+        "contents": isi,
     }).encode()
 
     error = ""
@@ -36,7 +39,12 @@ def tanya_gemini(pesan):
             with urllib.request.urlopen(req, timeout=25) as res:
                 hasil = json.load(res)
             parts = hasil["candidates"][0]["content"]["parts"]
-            return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            jawab = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            if sesi:
+                RIWAYAT[sesi] = (isi + [{"role": "model", "parts": [{"text": jawab}]}])[-20:]
+                if len(RIWAYAT) > 50:
+                    RIWAYAT.pop(next(iter(RIWAYAT)), None)
+            return jawab
         except urllib.error.HTTPError as e:
             error = f"{model}: HTTP {e.code}"
         except Exception as e:
@@ -59,11 +67,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             length = int(self.headers.get("Content-Length", 0))
-            pesan = str(json.loads(self.rfile.read(length))["message"])
+            data = json.loads(self.rfile.read(length))
+            pesan = str(data["message"])
+            sesi = str(data.get("session_id") or "")
         except Exception:
             self.kirim(400, {"response": "Format pesan salah."})
             return
-        self.kirim(200, {"response": tanya_gemini(pesan)})
+        self.kirim(200, {"response": tanya_gemini(pesan, sesi)})
 
 
 if __name__ == "__main__":
